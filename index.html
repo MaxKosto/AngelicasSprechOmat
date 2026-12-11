@@ -1,6 +1,17 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e9edf3">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sprechomat">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}[hidden]{display:none!important}</style>
 <title>Große Tastatur</title>
-<meta name="claude:search" content="Eine Tastatur mit sehr großen Großbuchstaben- und Ziffern-Tasten, einem großen Textfeld und einer Vorlesen-Taste. Man hält eine Taste kurz gedrückt und lässt los, dann erscheint der Buchstabe; mit Vorlesen spricht das Gerät den Text laut. Haltedauer, Anordnung (ABC oder nach Häufigkeit) und Sprechtempo sind einstellbar. Ähnlich einer Sprechtastatur oder Kommunikationstafel für Tablets.">
-<meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
   /* Layout: Textfeld oben (mit Seitenleiste), Buchstabenraster in der Mitte, Aktionstasten unten. Alles füllt den Bildschirm. */
@@ -263,6 +274,8 @@
   }
 </style>
 
+</head>
+<body>
 <main class="app">
   <section class="top">
     <div class="paper">
@@ -569,3 +582,12 @@
   render();
 })();
 </script>
+<script>
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  });
+}
+</script>
+</body>
+</html>

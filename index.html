@@ -421,7 +421,7 @@
   /* Buchstabenraster */
   function buildBoard() {
     board.textContent = '';
-    Array.from((state.order === 'freq' ? FREQ : ABC) + DIGITS).forEach(function (ch) {
+    Array.from(DIGITS + (state.order === 'freq' ? FREQ : ABC)).forEach(function (ch) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'key';

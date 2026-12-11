@@ -1,6 +1,5 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Große Tastatur</title>
-<meta name="claude:search" content="Eine Tastatur mit sehr großen Großbuchstaben-Tasten, einem großen Textfeld und einer Vorlesen-Taste. Man hält eine Taste kurz gedrückt und lässt los, dann erscheint der Buchstabe; mit Vorlesen spricht das Gerät den Text laut. Haltedauer, Anordnung (ABC oder nach Häufigkeit) und Sprechtempo sind einstellbar. Ähnlich einer Sprechtastatur oder Kommunikationstafel für Tablets.">
+<meta name="claude:search" content="Eine Tastatur mit sehr großen Großbuchstaben- und Ziffern-Tasten, einem großen Textfeld und einer Vorlesen-Taste. Man hält eine Taste kurz gedrückt und lässt los, dann erscheint der Buchstabe; mit Vorlesen spricht das Gerät den Text laut. Haltedauer, Anordnung (ABC oder nach Häufigkeit) und Sprechtempo sind einstellbar. Ähnlich einer Sprechtastatur oder Kommunikationstafel für Tablets.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
@@ -268,7 +267,7 @@
   <section class="top">
     <div class="paper">
       <div class="text" id="text" role="textbox" aria-readonly="true" aria-label="Geschriebener Text"></div>
-      <div class="status" id="status" aria-live="polite">Version 3: Das Skript wurde noch nicht gestartet.</div>
+      <div class="status" id="status" aria-live="polite"></div>
     </div>
     <div class="side">
       <button type="button" class="key clear" data-act="clear" data-min="1200"><span>Alles löschen</span><small>lange halten</small></button>
@@ -349,6 +348,7 @@
   var STORE = 'grosse-tastatur-v1';
   var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß';
   var FREQ = 'ENISRATDHULCGMOBWFKZPVJYXQÄÖÜß';
+  var DIGITS = '1234567890';
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '' };
   try {
@@ -408,7 +408,7 @@
   /* Buchstabenraster */
   function buildBoard() {
     board.textContent = '';
-    Array.from(state.order === 'freq' ? FREQ : ABC).forEach(function (ch) {
+    Array.from((state.order === 'freq' ? FREQ : ABC) + DIGITS).forEach(function (ch) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'key';
@@ -569,5 +569,3 @@
   render();
 })();
 </script>
-
-</body></html>

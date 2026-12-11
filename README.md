@@ -1,0 +1,2 @@
+# AngelicasSprechOmat
+Sprechhilfe für Angelica

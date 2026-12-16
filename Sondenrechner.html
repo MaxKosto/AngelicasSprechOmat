@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sondenrechner</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#f2f5f7;color:#17252f}
+  main{max-width:440px;margin:auto}
+  h1{font-size:1.5rem}
+  section{background:#fff;border-radius:14px;padding:16px;margin-bottom:16px}
+  h2{margin:0 0 4px;font-size:1.15rem}
+  label{display:block;margin:12px 0 4px;font-weight:600}
+  .zeile{display:flex;gap:8px}
+  input,button{font:inherit;font-size:1.15rem;padding:10px;border:1px solid #9aabb8;border-radius:8px}
+  input{flex:1;min-width:0;width:100%}
+  button{min-width:52px;background:#e6eef3;color:inherit}
+  .ergebnis{margin-top:14px;padding:12px;border-radius:8px;background:#e3f3e8}
+  .ergebnis strong{display:block;font-size:1.6rem}
+  .fehler{background:#fde5e3}
+  .hinweis{font-size:.9rem;color:#51626f}
+</style>
+</head>
+<body>
+<main>
+  <h1>Sondenrechner</h1>
+  <div id="karten"></div>
+  <section><h2>Gesamt (nacheinander)</h2><div id="gesamt" class="ergebnis"></div></section>
+  <p class="hinweis">Nur eine Rechenhilfe. Menge und Laufrate immer nach ärztlicher Anordnung bzw. Ernährungsplan einstellen. Pausen und Spülmengen sind nicht eingerechnet.</p>
+</main>
+<script>
+const karten = [
+  {id:'n', name:'Nahrung', menge:'500', rate:'80'},
+  {id:'w', name:'Wasser',  menge:'500', rate:'80'}
+];
+
+// Erlaubt 500, 62,5 oder 62.5. "1.000" wird abgelehnt, damit nichts falsch gelesen wird.
+function zahl(text){
+  const t = text.trim();
+  if (!/^\d+([.,]\d{1,2})?$/.test(t)) return NaN;
+  return Number(t.replace(',', '.'));
+}
+
+function dauerText(min){
+  return Math.floor(min/60) + ' Std. ' + (min%60) + ' Min.';
+}
+
+const el = id => document.getElementById(id);
+
+for (const k of karten){
+  const feld = (art, titel, wert, schritt) => `
+    <label for="${k.id}${art}">${titel}</label>
+    <div class="zeile">
+      <button type="button" data-ziel="${k.id}${art}" data-schritt="-${schritt}" aria-label="${titel} verringern">−</button>
+      <input id="${k.id}${art}" inputmode="decimal" value="${wert}">
+      <button type="button" data-ziel="${k.id}${art}" data-schritt="${schritt}" aria-label="${titel} erhöhen">+</button>
+    </div>`;
+  el('karten').insertAdjacentHTML('beforeend', `
+    <section>
+      <h2>${k.name}</h2>
+      ${feld('menge', 'Menge (ml)', k.menge, 50)}
+      ${feld('rate', 'Laufrate (ml/h)', k.rate, 5)}
+      <label for="${k.id}start">Startzeit (optional)</label>
+      <div class="zeile">
+        <input id="${k.id}start" type="time">
+        <button type="button" data-jetzt="${k.id}start">Jetzt</button>
+      </div>
+      <div id="${k.id}aus" class="ergebnis" aria-live="polite"></div>
+    </section>`);
+}
+
+function rechnen(){
+  let summe = 0, gueltig = true;
+  for (const k of karten){
+    const menge = zahl(el(k.id+'menge').value);
+    const rate = zahl(el(k.id+'rate').value);
+    const aus = el(k.id+'aus');
+    const ok = menge >= 0 && rate > 0;
+    aus.classList.toggle('fehler', !ok);
+    if (!ok){
+      aus.textContent = 'Bitte Menge und eine Laufrate über 0 eingeben (ohne Tausenderpunkt).';
+      gueltig = false;
+      continue;
+    }
+    const min = Math.round(menge / rate * 60);
+    summe += min;
+    let html = 'Dauer<strong>' + dauerText(min) + '</strong>';
+    const start = el(k.id+'start').value;
+    if (start){
+      const [h, m] = start.split(':').map(Number);
+      const ende = h*60 + m + min;
+      const tage = Math.floor(ende / 1440);
+      const uhr = String(Math.floor(ende/60)%24).padStart(2,'0') + ':' + String(ende%60).padStart(2,'0');
+      html += 'Fertig um ca. ' + uhr + ' Uhr' + (tage === 1 ? ' (am nächsten Tag)' : tage > 1 ? ' (in ' + tage + ' Tagen)' : '');
+    }
+    aus.innerHTML = html;
+  }
+  el('gesamt').classList.toggle('fehler', !gueltig);
+  el('gesamt').innerHTML = gueltig ? '<strong>' + dauerText(summe) + '</strong>' : 'Bitte Eingaben prüfen.';
+}
+
+document.addEventListener('input', rechnen);
+document.addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.jetzt){
+    el(b.dataset.jetzt).value = new Date().toTimeString().slice(0,5);
+  } else {
+    const feld = el(b.dataset.ziel);
+    const alt = zahl(feld.value);
+    const neu = Math.max(0, (isNaN(alt) ? 0 : alt) + Number(b.dataset.schritt));
+    feld.value = String(Math.round(neu*100)/100).replace('.', ',');
+  }
+  rechnen();
+});
+rechnen();
+</script>
+</body>
+</html>

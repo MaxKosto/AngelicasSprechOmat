@@ -369,6 +369,15 @@
     </fieldset>
 
     <fieldset>
+      <legend>Stick bewegt die Markierung</legend>
+      <p class="help">Aus: Der Stick tut nichts. Die Markierung bewegen dann die Richtungstasten unten.</p>
+      <div class="seg" data-setting="stickNav">
+        <button type="button" data-v="off">Aus</button>
+        <button type="button" data-v="on">An</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Stick-Empfindlichkeit</legend>
       <p class="help">Wie weit der Stick bewegt werden muss, bis die Markierung springt.</p>
       <div class="seg" data-setting="stick">
@@ -395,6 +404,10 @@
         <button type="button" id="aSel" data-assign="sel"></button>
         <button type="button" id="aDel" data-assign="del"></button>
         <button type="button" id="aSpk" data-assign="spk"></button>
+        <button type="button" id="aUp" data-assign="up"></button>
+        <button type="button" id="aDn" data-assign="dn"></button>
+        <button type="button" id="aLt" data-assign="lt"></button>
+        <button type="button" id="aRt" data-assign="rt"></button>
         <button type="button" data-assign="reset">Zurücksetzen</button>
       </div>
     </fieldset>
@@ -414,7 +427,8 @@
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
                 joy: 'on', stick: 0.6, jrepeat: 450, bSel: 0, bDel: 1, bSpk: -1,
-                xSel: '', xDel: '', xSpk: '' };
+                xSel: '', xDel: '', xSpk: '', stickNav: 'off',
+                bUp: -1, bDn: -1, bLt: -1, bRt: -1, xUp: '', xDn: '', xLt: '', xRt: '' };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (saved && typeof saved === 'object') {
@@ -640,10 +654,12 @@
   var joyEl = document.getElementById('joy');
   var joyInfo = document.getElementById('joyInfo');
   var assignNote = document.getElementById('assignNote');
-  var ROLES = ['sel', 'del', 'spk'];
-  var roleKey = { sel: 'bSel', del: 'bDel', spk: 'bSpk' };
-  var axisKey = { sel: 'xSel', del: 'xDel', spk: 'xSpk' };
-  var roleName = { sel: 'Auswählen', del: 'Löschen', spk: 'Vorlesen' };
+  var ROLES = ['sel', 'del', 'spk', 'up', 'dn', 'lt', 'rt'];
+  var ACT = ['sel', 'del', 'spk'];
+  var DIRS = { up: 'up', dn: 'down', lt: 'left', rt: 'right' };
+  var roleKey = { sel: 'bSel', del: 'bDel', spk: 'bSpk', up: 'bUp', dn: 'bDn', lt: 'bLt', rt: 'bRt' };
+  var axisKey = { sel: 'xSel', del: 'xDel', spk: 'xSpk', up: 'xUp', dn: 'xDn', lt: 'xLt', rt: 'xRt' };
+  var roleName = { sel: 'Auswählen', del: 'Löschen', spk: 'Vorlesen', up: 'Hoch', dn: 'Runter', lt: 'Links', rt: 'Rechts' };
   var jp = null;
 
   /* Eine Belegung ist entweder eine Taste (bSel ...) oder eine Achse als Taste (xSel ... = "Achse:Richtung:Ruhewert") */
@@ -660,6 +676,10 @@
     document.getElementById('aSel').textContent = 'Auswählen: ' + inputLabel('sel');
     document.getElementById('aDel').textContent = 'Löschen: ' + inputLabel('del');
     document.getElementById('aSpk').textContent = 'Vorlesen: ' + inputLabel('spk');
+    document.getElementById('aUp').textContent = 'Hoch: ' + inputLabel('up');
+    document.getElementById('aDn').textContent = 'Runter: ' + inputLabel('dn');
+    document.getElementById('aLt').textContent = 'Links: ' + inputLabel('lt');
+    document.getElementById('aRt').textContent = 'Rechts: ' + inputLabel('rt');
     joyInfo.textContent = joy.padId
       ? 'Erkannt: ' + joy.padId
       : 'Kein Joystick erkannt. Schließe ihn an und drücke eine Taste.';
@@ -759,10 +779,11 @@
   function startAssign(role) {
     if (role === 'reset') {
       state.bSel = 0; state.bDel = 1; state.bSpk = -1;
-      state.xSel = ''; state.xDel = ''; state.xSpk = '';
+      state.bUp = state.bDn = state.bLt = state.bRt = -1;
+      state.xSel = state.xDel = state.xSpk = state.xUp = state.xDn = state.xLt = state.xRt = '';
       save();
       joy.assign = null;
-      assignNote.textContent = 'Zurückgesetzt: Taste 0 wählt aus, Taste 1 löscht.';
+      assignNote.textContent = 'Zurückgesetzt: Taste 0 wählt aus, Taste 1 löscht, Richtungstasten sind frei.';
       refreshJoyUi();
       return;
     }
@@ -868,8 +889,10 @@
           ROLES.forEach(function (r) { joy.rprev[r] = down[r]; });
         } else {
           ROLES.forEach(function (r) {
-            if (down[r] && !joy.rprev[r]) onRolePress(r);
-            else if (!down[r] && joy.rprev[r]) onRoleRelease(r);
+            if (ACT.indexOf(r) >= 0) {
+              if (down[r] && !joy.rprev[r]) onRolePress(r);
+              else if (!down[r] && joy.rprev[r]) onRoleRelease(r);
+            } else if (down[r] && !joy.rprev[r]) joyLastBtn = performance.now();
             joy.rprev[r] = down[r];
           });
         }
@@ -877,7 +900,7 @@
         var x = pad.axes[0] || 0, y = pad.axes[1] || 0;
         var th = joy.dir ? state.stick * 0.6 : state.stick;
         var d = null;
-        if (Math.abs(x) >= th || Math.abs(y) >= th) {
+        if (state.stickNav === 'on' && (Math.abs(x) >= th || Math.abs(y) >= th)) {
           d = Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
         } else if (pad.mapping === 'standard') {
           if (cur[12] && !used(12)) d = 'up';
@@ -885,6 +908,7 @@
           else if (cur[14] && !used(14)) d = 'left';
           else if (cur[15] && !used(15)) d = 'right';
         }
+        Object.keys(DIRS).forEach(function (r) { if (down[r] && !d) d = DIRS[r]; });
         var now = performance.now();
         if (d !== joy.dir) {
           joy.dir = d;

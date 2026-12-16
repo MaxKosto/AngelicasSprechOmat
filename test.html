@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controller-Test</title>
+<style>
+  /* Layout: Statuskarte oben, darunter Richtungen, Tasten und andere Signale. Alles groß und gut lesbar. */
+  :root {
+    --font: "Atkinson Hyperlegible", system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    --bg: #e9edf3;
+    --fg: #13203a;
+    --muted: #4f5d78;
+    --card: #ffffff;
+    --edge: #b7c2d4;
+    --ok: #0e7a59;
+    --ok-bg: #d9f3e8;
+    --wait: #8a5a00;
+    --wait-bg: #fdf0cf;
+    --on: #1d5bd0;
+    --on-fg: #ffffff;
+    --track: #dde4ef;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1523; --fg: #eaf0fb; --muted: #9db0cf; --card: #16203a; --edge: #2c3b5c;
+      --ok: #3cc59a; --ok-bg: #123a30; --wait: #f2c14e; --wait-bg: #3a2f10;
+      --on: #7aa8ff; --on-fg: #0b1426; --track: #26355a;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 1.1rem;
+    line-height: 1.45;
+  }
+  main { max-width: 900px; margin: 0 auto; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 1.8rem; }
+  h2 { margin: 0 0 10px; font-size: 1.25rem; }
+  p { margin: 0; }
+  .card { background: var(--card); border: 2px solid var(--edge); border-radius: 16px; padding: 16px 18px; min-width: 0; }
+  .status { font-size: 1.6rem; font-weight: 700; padding: 14px 18px; border-radius: 16px; background: var(--wait-bg); color: var(--wait); }
+  .status.ok { background: var(--ok-bg); color: var(--ok); }
+  .status small { display: block; font-size: 1rem; font-weight: 400; margin-top: 4px; overflow-wrap: anywhere; }
+  ol { margin: 8px 0 0; padding-left: 1.3em; display: grid; gap: 4px; }
+  .axis { display: grid; grid-template-columns: 6.5em 1fr 4.5em; align-items: center; gap: 10px; margin-top: 8px; }
+  .bar { position: relative; height: 22px; background: var(--track); border-radius: 11px; overflow: hidden; }
+  .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--edge); }
+  .fill { position: absolute; top: 0; bottom: 0; background: var(--on); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+  .btn { padding: 10px 4px; text-align: center; border: 2px solid var(--edge); border-radius: 12px; font-weight: 700; background: var(--track); }
+  .btn.on { background: var(--on); color: var(--on-fg); border-color: var(--on); }
+  .muted { color: var(--muted); }
+  .row { display: grid; gap: 6px; }
+  pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1rem; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  button.copy { min-height: 48px; padding: 0 18px; font: inherit; font-weight: 700; color: var(--on-fg); background: var(--on); border: 0; border-radius: 12px; cursor: pointer; margin-top: 10px; }
+  button.copy:focus-visible { outline: 4px solid var(--fg); outline-offset: 3px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Controller-Test</h1>
+
+  <div class="status" id="status" role="status" aria-live="polite">
+    Noch nichts erkannt
+    <small>Schließe den Joystick an und drücke eine Taste oder bewege den Stick.</small>
+  </div>
+
+  <section class="card">
+    <h2>So testest du</h2>
+    <ol>
+      <li>Schließe den Joystick am Tablet an (Kabel oder Bluetooth).</li>
+      <li>Lasse diese Seite in Chrome offen.</li>
+      <li>Bewege den Stick in alle Richtungen und drücke jede Taste einmal.</li>
+      <li>Schau, was sich oben und unten bewegt, und tippe dann auf „Bericht kopieren“.</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h2>Stick (Richtungen)</h2>
+    <p class="muted" id="axesNote">Noch keine Richtungen erkannt.</p>
+    <div id="axes"></div>
+  </section>
+
+  <section class="card">
+    <h2>Tasten</h2>
+    <p class="muted" id="btnNote">Noch keine Tasten erkannt.</p>
+    <div class="buttons" id="buttons"></div>
+    <p style="margin-top:10px">Zuletzt gedrückt: <strong id="last">noch keine</strong></p>
+  </section>
+
+  <section class="card">
+    <h2>Andere Signale</h2>
+    <p class="muted">Manche Geräte melden sich als Tastatur oder Maus statt als Controller.</p>
+    <div class="row" style="margin-top:8px">
+      <p>Tastatur, zuletzt: <strong id="key">noch nichts</strong></p>
+      <p>Mauszeiger bewegt: <strong id="mouse">nein</strong></p>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Bericht</h2>
+    <pre id="report">Noch kein Gerät erkannt.</pre>
+    <button type="button" class="copy" id="copy">Bericht kopieren</button>
+    <p class="muted" id="copied" hidden style="margin-top:8px"></p>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var statusEl = $('status'), axesEl = $('axes'), btnEl = $('buttons');
+  var axisRows = [], btnBoxes = [];
+  var lastShape = '', lastPressed = null, everPressed = {}, maxAxis = {};
+  var keyText = 'noch nichts', mouseMoved = false, startedAt = Date.now();
+
+  function pads() {
+    try {
+      var list = navigator.getGamepads ? navigator.getGamepads() : [];
+      var out = [];
+      for (var i = 0; i < list.length; i++) if (list[i]) out.push(list[i]);
+      return out;
+    } catch (e) { return []; }
+  }
+
+  function buildUi(p) {
+    axesEl.textContent = '';
+    btnEl.textContent = '';
+    axisRows = []; btnBoxes = [];
+    for (var a = 0; a < p.axes.length; a++) {
+      var row = document.createElement('div'); row.className = 'axis';
+      var lab = document.createElement('span'); lab.textContent = 'Achse ' + a;
+      var bar = document.createElement('div'); bar.className = 'bar';
+      var fill = document.createElement('div'); fill.className = 'fill';
+      bar.appendChild(fill);
+      var num = document.createElement('span'); num.className = 'num'; num.textContent = '0.00';
+      row.appendChild(lab); row.appendChild(bar); row.appendChild(num);
+      axesEl.appendChild(row);
+      axisRows.push({ fill: fill, num: num });
+    }
+    for (var b = 0; b < p.buttons.length; b++) {
+      var box = document.createElement('div'); box.className = 'btn'; box.textContent = String(b);
+      btnEl.appendChild(box);
+      btnBoxes.push(box);
+    }
+    $('axesNote').textContent = p.axes.length ? 'Bewege den Stick. Der blaue Balken zeigt die Richtung.' : 'Dieses Gerät meldet keine Richtungen.';
+    $('btnNote').textContent = p.buttons.length ? 'Gedrückte Tasten leuchten blau.' : 'Dieses Gerät meldet keine Tasten.';
+  }
+
+  function report(p) {
+    if (!p) {
+      return 'Kein Controller erkannt.\nTastatur: ' + keyText + '\nMauszeiger bewegt: ' + (mouseMoved ? 'ja' : 'nein');
+    }
+    var pressed = Object.keys(everPressed).sort(function (x, y) { return x - y; });
+    var axes = Object.keys(maxAxis).sort(function (x, y) { return x - y; }).map(function (k) { return k + ':' + maxAxis[k].toFixed(2); });
+    return [
+      'Controller erkannt: ' + p.id,
+      'Layout: ' + (p.mapping || 'nicht standardisiert'),
+      'Achsen: ' + p.axes.length + ', Tasten: ' + p.buttons.length,
+      'Bisher gedrückte Tasten: ' + (pressed.length ? pressed.join(', ') : 'keine'),
+      'Größte Auslenkung je Achse: ' + (axes.length ? axes.join('  ') : 'keine'),
+      'Tastatur: ' + keyText,
+      'Mauszeiger bewegt: ' + (mouseMoved ? 'ja' : 'nein')
+    ].join('\n');
+  }
+
+  function frame() {
+    var list = pads();
+    var p = list[0] || null;
+    if (p) {
+      var shape = p.id + '|' + p.axes.length + '|' + p.buttons.length;
+      if (shape !== lastShape) { lastShape = shape; everPressed = {}; maxAxis = {}; buildUi(p); }
+      statusEl.className = 'status ok';
+      statusEl.innerHTML = '';
+      statusEl.appendChild(document.createTextNode('Controller erkannt'));
+      var sm = document.createElement('small'); sm.textContent = p.id; statusEl.appendChild(sm);
+      for (var a = 0; a < p.axes.length; a++) {
+        var v = p.axes[a], r = axisRows[a];
+        if (!r) continue;
+        var w = Math.min(1, Math.abs(v)) * 50;
+        r.fill.style.left = v < 0 ? (50 - w) + '%' : '50%';
+        r.fill.style.width = w + '%';
+        r.num.textContent = v.toFixed(2);
+        if (!(a in maxAxis) || Math.abs(v) > Math.abs(maxAxis[a])) maxAxis[a] = v;
+      }
+      for (var b = 0; b < p.buttons.length; b++) {
+        var down = p.buttons[b].pressed || p.buttons[b].value > 0.5;
+        if (btnBoxes[b]) btnBoxes[b].className = 'btn' + (down ? ' on' : '');
+        if (down) { everPressed[b] = true; if (lastPressed !== b) { lastPressed = b; $('last').textContent = 'Taste ' + b; } }
+      }
+    } else if (lastShape) {
+      lastShape = '';
+      statusEl.className = 'status';
+      statusEl.innerHTML = '';
+      statusEl.appendChild(document.createTextNode('Controller getrennt'));
+      var s2 = document.createElement('small'); s2.textContent = 'Schließe ihn wieder an und drücke eine Taste.'; statusEl.appendChild(s2);
+    } else if (Date.now() - startedAt > 8000 && !statusEl.dataset.hinted) {
+      statusEl.dataset.hinted = '1';
+      var hint = statusEl.querySelector('small');
+      if (hint) hint.textContent = 'Nach 8 Sekunden noch nichts. Drücke jede Taste am Joystick, prüfe Kabel und Adapter und lade die Seite neu.';
+    }
+    $('report').textContent = report(p);
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('keydown', function (e) { keyText = e.key === ' ' ? 'Leertaste' : e.key; });
+  window.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') mouseMoved = true; });
+  window.addEventListener('gamepadconnected', function () { startedAt = Date.now(); });
+
+  $('copy').addEventListener('click', function () {
+    var text = $('report').textContent, note = $('copied');
+    note.hidden = false;
+    var done = function (ok) { note.textContent = ok ? 'Kopiert. Du kannst den Bericht jetzt im Chat einfügen.' : 'Kopieren hat nicht geklappt. Mach stattdessen einen Screenshot von der Seite.'; };
+    try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); }
+    catch (err) { done(false); }
+  });
+
+  if (!navigator.getGamepads) {
+    statusEl.querySelector('small').textContent = 'Dieser Browser kann keine Controller lesen. Öffne die Seite in Chrome.';
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

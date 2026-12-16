@@ -31,6 +31,7 @@
     --speak: #0e7a59;
     --del: #b53f2b;
     --overlay: rgba(19, 32, 58, 0.55);
+    --focus: #e8590c;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -48,6 +49,7 @@
       --speak: #3cc59a;
       --del: #f0836e;
       --overlay: rgba(4, 8, 16, 0.7);
+      --focus: #ffa94d;
       color-scheme: dark;
     }
   }
@@ -66,6 +68,7 @@
     --speak: #3cc59a;
     --del: #f0836e;
     --overlay: rgba(4, 8, 16, 0.7);
+    --focus: #ffa94d;
     color-scheme: dark;
   }
 
@@ -214,6 +217,10 @@
   .clear { flex: 1; flex-direction: column; font-size: clamp(1rem, 3vmin, 1.8rem); line-height: 1.15; text-align: center; padding: 4px; }
   .clear small { font-size: 0.62em; font-weight: 400; color: inherit; opacity: 0.8; }
 
+  /* Joystick: die Markierung zeigt, welche Taste gerade gewählt ist */
+  .key.focus { outline: 7px solid var(--focus); outline-offset: 2px; z-index: 2; }
+  .joy { text-align: center; font-size: 0.95rem; font-weight: 700; color: var(--speak); }
+
   @keyframes fillup { to { transform: scaleY(1); } }
   @keyframes flash { from { background: var(--ready); color: var(--ready-fg); } }
   @keyframes blink { 50% { opacity: 0; } }
@@ -228,13 +235,14 @@
     inset: 0;
     z-index: 20;
     display: grid;
-    place-items: center;
+    place-items: start center;
     overflow: auto;
     background: var(--overlay);
     padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-left, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-right, 0px));
   }
   .sheet[hidden] { display: none; }
   .card {
+    margin-block: auto;
     width: 100%;
     max-width: 560px;
     box-sizing: border-box;
@@ -285,6 +293,7 @@
     <div class="side">
       <button type="button" class="key clear" data-act="clear" data-min="1200"><span>Alles löschen</span><small>lange halten</small></button>
       <button type="button" class="gear" id="gear">Einstellungen</button>
+      <div class="joy" id="joy" aria-live="polite" hidden></div>
     </div>
   </section>
 
@@ -350,6 +359,46 @@
       </div>
     </fieldset>
 
+    <fieldset>
+      <legend>Joystick</legend>
+      <p class="help" id="joyInfo">Kein Joystick erkannt. Schließe ihn an und drücke eine Taste.</p>
+      <div class="seg" data-setting="joy">
+        <button type="button" data-v="on">An</button>
+        <button type="button" data-v="off">Aus</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Stick-Empfindlichkeit</legend>
+      <p class="help">Wie weit der Stick bewegt werden muss, bis die Markierung springt.</p>
+      <div class="seg" data-setting="stick">
+        <button type="button" data-v="0.4">Empfindlich</button>
+        <button type="button" data-v="0.6">Mittel</button>
+        <button type="button" data-v="0.8">Unempfindlich</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Markierung springt</legend>
+      <p class="help">So schnell wiederholt sich die Bewegung, solange der Stick gehalten wird.</p>
+      <div class="seg" data-setting="jrepeat">
+        <button type="button" data-v="700">Langsam</button>
+        <button type="button" data-v="450">Normal</button>
+        <button type="button" data-v="300">Schnell</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Joystick-Tasten</legend>
+      <p class="help" id="assignNote">Tippe auf eine Zeile und drücke dann innerhalb von 8 Sekunden die gewünschte Taste am Joystick.</p>
+      <div class="seg">
+        <button type="button" id="aSel" data-assign="sel"></button>
+        <button type="button" id="aDel" data-assign="del"></button>
+        <button type="button" id="aSpk" data-assign="spk"></button>
+        <button type="button" data-assign="reset">Zurücksetzen</button>
+      </div>
+    </fieldset>
+
     <button type="button" class="done" id="done">Fertig</button>
   </div>
 </div>
@@ -363,7 +412,8 @@
   var FREQ = 'ENISRATDHULCGMOBWFKZPVJYXQÄÖÜß';
   var DIGITS = '1234567890';
 
-  var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '' };
+  var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
+                joy: 'on', stick: 0.6, jrepeat: 450, bSel: 0, bDel: 1, bSpk: -1 };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (saved && typeof saved === 'object') {
@@ -476,6 +526,7 @@
 
   /* Tastenaktionen */
   var lastFire = -1e9;
+  var joyLastBtn = -1e9;
   function fire(key) {
     var act = key.dataset.act;
     if (act === 'char') state.text += key.dataset.ch;
@@ -539,12 +590,14 @@
   /* Tastatur und Bedienhilfen lösen einen Klick ohne Zeiger aus (detail 0) */
   document.addEventListener('click', function (e) {
     var key = e.target.closest && e.target.closest('.key');
-    if (key && e.detail === 0) fire(key);
+    /* Joystick-Tasten lösen unter Android manchmal zusätzlich einen Klick aus: kurz nach einer Joystick-Taste ignorieren */
+    if (key && e.detail === 0 && performance.now() - joyLastBtn > 600) fire(key);
   });
 
   /* Einstellungen */
   function syncSettings() {
     sheet.querySelectorAll('.seg').forEach(function (seg) {
+      if (!seg.dataset.setting) return;
       var cur = String(state[seg.dataset.setting]);
       seg.querySelectorAll('button').forEach(function (b) {
         b.setAttribute('aria-pressed', String(b.dataset.v) === cur ? 'true' : 'false');
@@ -555,7 +608,9 @@
     if (e.target === sheet) closeSheet();
     var b = e.target.closest && e.target.closest('.seg button');
     if (!b) return;
+    if (b.dataset.assign) { startAssign(b.dataset.assign); return; }
     var name = b.parentElement.dataset.setting;
+    if (!name) return;
     state[name] = typeof state[name] === 'number' ? Number(b.dataset.v) : b.dataset.v;
     save();
     syncSettings();
@@ -564,6 +619,7 @@
   });
   function openSheet() {
     syncSettings();
+    refreshJoyUi();
     sheet.hidden = false;
     var first = sheet.querySelector('.seg button');
     if (first) first.focus();
@@ -578,8 +634,202 @@
     if (e.key === 'Escape' && !sheet.hidden) closeSheet();
   });
 
+  /* Joystick-Modus (Gamepad): der Stick bewegt die Markierung, eine Taste wählt aus, eine löscht */
+  var joy = { padId: '', focus: null, prev: {}, dir: null, next: 0, assign: null, until: 0 };
+  var joyEl = document.getElementById('joy');
+  var joyInfo = document.getElementById('joyInfo');
+  var assignNote = document.getElementById('assignNote');
+  var roleKey = { sel: 'bSel', del: 'bDel', spk: 'bSpk' };
+  var roleName = { sel: 'Auswählen', del: 'Löschen', spk: 'Vorlesen' };
+  var jp = null;
+
+  function btnLabel(i) { return i >= 0 ? 'Taste ' + i : 'nicht belegt'; }
+  function refreshJoyUi() {
+    document.getElementById('aSel').textContent = 'Auswählen: ' + btnLabel(state.bSel);
+    document.getElementById('aDel').textContent = 'Löschen: ' + btnLabel(state.bDel);
+    document.getElementById('aSpk').textContent = 'Vorlesen: ' + btnLabel(state.bSpk);
+    joyInfo.textContent = joy.padId
+      ? 'Erkannt: ' + joy.padId
+      : 'Kein Joystick erkannt. Schließe ihn an und drücke eine Taste.';
+  }
+  function joyActive() { return !!joy.padId && state.joy === 'on'; }
+  function used(i) { return i === state.bSel || i === state.bDel || i === state.bSpk; }
+
+  function allKeys() {
+    return Array.prototype.slice.call(document.querySelectorAll('.key')).filter(function (k) { return k.offsetParent !== null; });
+  }
+  function setFocus(k) {
+    if (joy.focus && joy.focus !== k) joy.focus.classList.remove('focus');
+    joy.focus = k;
+    if (k) k.classList.add('focus');
+  }
+  function defaultFocus() { return board.children[10] || board.children[0] || null; }
+  function center(el) {
+    var r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+  function move(dir) {
+    if (!joy.focus || !joy.focus.isConnected) setFocus(defaultFocus());
+    if (!joy.focus) return;
+    var c = center(joy.focus), best = null, score = Infinity;
+    allKeys().forEach(function (k) {
+      if (k === joy.focus) return;
+      var p = center(k), dx = p.x - c.x, dy = p.y - c.y, along, across;
+      if (dir === 'right') { along = dx; across = Math.abs(dy); }
+      else if (dir === 'left') { along = -dx; across = Math.abs(dy); }
+      else if (dir === 'down') { along = dy; across = Math.abs(dx); }
+      else { along = -dy; across = Math.abs(dx); }
+      if (along < 8) return;
+      var s = along + across * 2.5;
+      if (s < score) { score = s; best = k; }
+    });
+    if (best) setFocus(best);
+  }
+
+  /* Taste am Joystick: halten, bis die Taste blau wird, dann loslassen (wie beim Berühren) */
+  function jStart(key, btn) {
+    if (!key || jp) return;
+    if (performance.now() - lastFire < state.ignore * 1000) return;
+    var req = Math.max(state.hold * 1000, Number(key.dataset.min || 0));
+    jp = { key: key, btn: btn, t: performance.now(), req: req, timer: null };
+    key.style.setProperty('--hold', req + 'ms');
+    key.classList.add('pressing');
+    if (req === 0) key.classList.add('ready');
+    else jp.timer = setTimeout(function () { key.classList.add('ready'); }, req);
+  }
+  function jEnd(doFire) {
+    if (!jp) return;
+    var p = jp;
+    jp = null;
+    clearTimeout(p.timer);
+    resetKey(p.key);
+    if (doFire && performance.now() - p.t >= p.req - 15) fire(p.key);
+  }
+  function onPress(i) {
+    joyLastBtn = performance.now();
+    if (joy.assign) { assignButton(i); return; }
+    if (!joyActive() || !sheet.hidden) return;
+    var key = null;
+    if (i === state.bSel) key = joy.focus;
+    else if (i === state.bDel) key = document.querySelector('[data-act="del"]');
+    else if (i === state.bSpk) key = document.querySelector('[data-act="speak"]');
+    if (key) jStart(key, i);
+  }
+  function onRelease(i) {
+    joyLastBtn = performance.now();
+    if (jp && jp.btn === i) jEnd(true);
+  }
+
+  /* Tasten zuweisen: Zeile antippen, dann die Taste am Joystick drücken */
+  function startAssign(role) {
+    if (role === 'reset') {
+      state.bSel = 0; state.bDel = 1; state.bSpk = -1;
+      save();
+      joy.assign = null;
+      assignNote.textContent = 'Zurückgesetzt: Taste 0 wählt aus, Taste 1 löscht.';
+      refreshJoyUi();
+      return;
+    }
+    if (!joy.padId) {
+      assignNote.textContent = 'Kein Joystick erkannt. Drücke zuerst eine Taste am Joystick.';
+      return;
+    }
+    joy.assign = role;
+    joy.until = performance.now() + 8000;
+    assignNote.textContent = 'Drücke jetzt die Taste für „' + roleName[role] + '“ am Joystick (8 Sekunden).';
+  }
+  function assignButton(i) {
+    var role = joy.assign;
+    var other = ['sel', 'del', 'spk'].filter(function (r) { return r !== role && state[roleKey[r]] === i; })[0];
+    if (other) {
+      assignNote.textContent = 'Taste ' + i + ' ist schon für „' + roleName[other] + '“ belegt. Wähle eine andere.';
+      return;
+    }
+    state[roleKey[role]] = i;
+    save();
+    joy.assign = null;
+    assignNote.textContent = '„' + roleName[role] + '“ liegt jetzt auf Taste ' + i + '.';
+    refreshJoyUi();
+  }
+
+  function readPad() {
+    try {
+      var l = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (var i = 0; i < l.length; i++) if (l[i]) return l[i];
+    } catch (e) {}
+    return null;
+  }
+  function btnDown(pad, i) {
+    var b = pad.buttons[i];
+    return !!b && (b.pressed || b.value > 0.5);
+  }
+  function joyFrame() {
+    var pad = readPad();
+    var id = pad ? (pad.id || 'Controller') : '';
+    if (id !== joy.padId) {
+      joy.padId = id;
+      jEnd(false);
+      joy.prev = {};
+      joy.dir = null;
+      setStatus(pad ? 'Joystick verbunden.' : 'Joystick getrennt.', 3500);
+      refreshJoyUi();
+    }
+    joyEl.hidden = !pad;
+    if (pad) joyEl.textContent = state.joy === 'on' ? 'Joystick bereit' : 'Joystick aus';
+
+    if (joy.assign && performance.now() > joy.until) {
+      joy.assign = null;
+      assignNote.textContent = 'Zeit abgelaufen. Tippe noch einmal auf die Zeile.';
+    }
+
+    if (pad) {
+      var cur = {};
+      for (var i = 0; i < pad.buttons.length; i++) cur[i] = btnDown(pad, i);
+      Object.keys(cur).forEach(function (k) {
+        var n = Number(k);
+        if (cur[k] && !joy.prev[k]) onPress(n);
+        else if (!cur[k] && joy.prev[k]) onRelease(n);
+      });
+      joy.prev = cur;
+
+      if (joyActive() && sheet.hidden && !joy.assign) {
+        var x = pad.axes[0] || 0, y = pad.axes[1] || 0;
+        var th = joy.dir ? state.stick * 0.6 : state.stick;
+        var d = null;
+        if (Math.abs(x) >= th || Math.abs(y) >= th) {
+          d = Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
+        } else if (pad.mapping === 'standard') {
+          if (cur[12] && !used(12)) d = 'up';
+          else if (cur[13] && !used(13)) d = 'down';
+          else if (cur[14] && !used(14)) d = 'left';
+          else if (cur[15] && !used(15)) d = 'right';
+        }
+        var now = performance.now();
+        if (d !== joy.dir) {
+          joy.dir = d;
+          if (d && !jp) { move(d); joy.next = now + state.jrepeat * 1.4; }
+        } else if (d && !jp && now >= joy.next) {
+          move(d);
+          joy.next = now + state.jrepeat;
+        }
+      } else {
+        joy.dir = null;
+      }
+    }
+
+    if (joyActive()) {
+      if (!joy.focus || !joy.focus.isConnected) setFocus(defaultFocus());
+      else joy.focus.classList.add('focus');
+    } else if (joy.focus) {
+      joy.focus.classList.remove('focus');
+    }
+    requestAnimationFrame(joyFrame);
+  }
+
   buildBoard();
   render();
+  refreshJoyUi();
+  requestAnimationFrame(joyFrame);
 })();
 </script>
 <script>

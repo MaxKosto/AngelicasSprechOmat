@@ -500,7 +500,7 @@
   /* Buchstabenraster */
   function buildBoard() {
     board.textContent = '';
-    Array.from(DIGITS + (state.order === 'freq' ? FREQ : ABC)).forEach(function (ch) {
+    Array.from(state.order === 'freq' ? FREQ : ABC).forEach(function (ch) {
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'key';
@@ -711,7 +711,7 @@
     joy.focus = k;
     if (k) k.classList.add('focus');
   }
-  function defaultFocus() { return board.children[10] || board.children[0] || null; }
+  function defaultFocus() { return board.children[0] || null; }
   function center(el) {
     var r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };

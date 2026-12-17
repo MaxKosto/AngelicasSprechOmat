@@ -370,10 +370,10 @@
 
     <fieldset>
       <legend>Stick bewegt die Markierung</legend>
-      <p class="help">Aus: Der Stick tut nichts. Die Markierung bewegen dann die Richtungstasten unten.</p>
-      <div class="seg" data-setting="stickNav">
-        <button type="button" data-v="off">Aus</button>
+      <p class="help">An: Der Stick bewegt die Markierung. Aus: Nur die Richtungstasten unten bewegen sie.</p>
+      <div class="seg" data-setting="stickMove">
         <button type="button" data-v="on">An</button>
+        <button type="button" data-v="off">Aus</button>
       </div>
     </fieldset>
 
@@ -402,6 +402,7 @@
       <p class="help" id="assignNote">Tippe auf eine Zeile und drücke dann innerhalb von 8 Sekunden die gewünschte Taste am Joystick. Das geht auch für Tasten, die der Joystick als Achse meldet.</p>
       <div class="seg">
         <button type="button" id="aSel" data-assign="sel"></button>
+        <button type="button" id="aDel" data-assign="del"></button>
         <button type="button" id="aSpk" data-assign="spk"></button>
         <button type="button" id="aUp" data-assign="up"></button>
         <button type="button" id="aDn" data-assign="dn"></button>
@@ -425,8 +426,8 @@
   var DIGITS = '1234567890';
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
-                joy: 'on', stick: 0.6, jrepeat: 450, bSel: 0, bDel: -1, bSpk: -1,
-                xSel: '', xDel: '', xSpk: '', stickNav: 'off',
+                joy: 'on', stick: 0.6, jrepeat: 450, bSel: 0, bErase: 1, bSpk: -1,
+                xSel: '', xErase: '', xSpk: '', stickMove: 'on',
                 bUp: -1, bDn: -1, bLt: -1, bRt: -1, xUp: '', xDn: '', xLt: '', xRt: '' };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -653,11 +654,11 @@
   var joyEl = document.getElementById('joy');
   var joyInfo = document.getElementById('joyInfo');
   var assignNote = document.getElementById('assignNote');
-  var ROLES = ['sel', 'spk', 'up', 'dn', 'lt', 'rt'];
-  var ACT = ['sel', 'spk'];
+  var ROLES = ['sel', 'del', 'spk', 'up', 'dn', 'lt', 'rt'];
+  var ACT = ['sel', 'del', 'spk'];
   var DIRS = { up: 'up', dn: 'down', lt: 'left', rt: 'right' };
-  var roleKey = { sel: 'bSel', del: 'bDel', spk: 'bSpk', up: 'bUp', dn: 'bDn', lt: 'bLt', rt: 'bRt' };
-  var axisKey = { sel: 'xSel', del: 'xDel', spk: 'xSpk', up: 'xUp', dn: 'xDn', lt: 'xLt', rt: 'xRt' };
+  var roleKey = { sel: 'bSel', del: 'bErase', spk: 'bSpk', up: 'bUp', dn: 'bDn', lt: 'bLt', rt: 'bRt' };
+  var axisKey = { sel: 'xSel', del: 'xErase', spk: 'xSpk', up: 'xUp', dn: 'xDn', lt: 'xLt', rt: 'xRt' };
   var roleName = { sel: 'Auswählen', del: 'Löschen', spk: 'Vorlesen', up: 'Hoch', dn: 'Runter', lt: 'Links', rt: 'Rechts' };
   var jp = null;
 
@@ -673,6 +674,7 @@
   }
   function refreshJoyUi() {
     document.getElementById('aSel').textContent = 'Auswählen: ' + inputLabel('sel');
+    document.getElementById('aDel').textContent = 'Löschen: ' + inputLabel('del');
     document.getElementById('aSpk').textContent = 'Vorlesen: ' + inputLabel('spk');
     document.getElementById('aUp').textContent = 'Hoch: ' + inputLabel('up');
     document.getElementById('aDn').textContent = 'Runter: ' + inputLabel('dn');
@@ -741,6 +743,7 @@
     joyLastBtn = performance.now();
     var key = null;
     if (role === 'sel') key = joy.focus;
+    else if (role === 'del') key = document.querySelector('[data-act="del"]');
     else key = document.querySelector('[data-act="speak"]');
     if (key) jStart(key, role);
   }
@@ -775,12 +778,12 @@
   }
   function startAssign(role) {
     if (role === 'reset') {
-      state.bSel = 0; state.bDel = -1; state.bSpk = -1;
+      state.bSel = 0; state.bErase = 1; state.bSpk = -1;
       state.bUp = state.bDn = state.bLt = state.bRt = -1;
-      state.xSel = state.xDel = state.xSpk = state.xUp = state.xDn = state.xLt = state.xRt = '';
+      state.xSel = state.xErase = state.xSpk = state.xUp = state.xDn = state.xLt = state.xRt = '';
       save();
       joy.assign = null;
-      assignNote.textContent = 'Zurückgesetzt: Taste 0 wählt aus, Richtungstasten sind frei.';
+      assignNote.textContent = 'Zurückgesetzt: Taste 0 wählt aus, Taste 1 löscht.';
       refreshJoyUi();
       return;
     }
@@ -897,7 +900,7 @@
         var x = pad.axes[0] || 0, y = pad.axes[1] || 0;
         var th = joy.dir ? state.stick * 0.6 : state.stick;
         var d = null;
-        if (state.stickNav === 'on' && (Math.abs(x) >= th || Math.abs(y) >= th)) {
+        if (state.stickMove === 'on' && (Math.abs(x) >= th || Math.abs(y) >= th)) {
           d = Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
         } else if (pad.mapping === 'standard') {
           if (cur[12] && !used(12)) d = 'up';

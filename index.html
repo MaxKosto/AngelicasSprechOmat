@@ -207,7 +207,7 @@
   .actions {
     flex: 0 0 19%;
     display: grid;
-    grid-template-columns: 3fr 1fr 1fr 3fr 3fr;
+    grid-template-columns: 3fr 1fr 3fr 3fr;
     gap: 10px;
     min-height: 0;
   }
@@ -278,7 +278,7 @@
     .side { flex-basis: 104px; }
     .board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .actions { flex-basis: 26%; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
-    .space, .del, .speak { grid-column: span 2; }
+    .space, .del, .speak, .actions [data-ch="."] { grid-column: span 2; }
   }
 </style>
 
@@ -304,7 +304,6 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/></svg><span>Vorlesen</span>
     </button>
     <button type="button" class="key" data-act="char" data-ch="."><span>.</span></button>
-    <button type="button" class="key" data-act="char" data-ch="?"><span>?</span></button>
     <button type="button" class="key act space" data-act="char" data-ch=" ">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h16V9"/></svg><span>Leerzeichen</span>
     </button>

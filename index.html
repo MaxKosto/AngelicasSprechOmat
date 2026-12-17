@@ -650,7 +650,7 @@
   });
 
   /* Joystick-Modus (Gamepad): der Stick bewegt die Markierung, eine Taste wählt aus, eine löscht */
-  var joy = { padId: '', focus: null, prev: {}, rprev: {}, sync: true, dir: null, next: 0, assign: null, until: 0, base: null };
+  var joy = { padId: '', focus: null, prev: {}, rprev: {}, pend: {}, sync: true, dir: null, next: 0, assign: null, until: 0, base: null };
   var joyEl = document.getElementById('joy');
   var joyInfo = document.getElementById('joyInfo');
   var assignNote = document.getElementById('assignNote');
@@ -846,7 +846,11 @@
       refreshJoyUi();
     }
     joyEl.hidden = !pad;
-    if (pad) joyEl.textContent = state.joy === 'on' ? 'Joystick bereit' : 'Joystick aus';
+    if (pad) {
+      var hot = [];
+      for (var bi = 0; bi < pad.buttons.length; bi++) if (btnDown(pad, bi)) hot.push(bi);
+      joyEl.textContent = (state.joy === 'on' ? 'Joystick bereit' : 'Joystick aus') + (hot.length ? ' · Taste ' + hot.join(', ') : '');
+    }
 
     if (joy.assign && sheet.hidden) {
       joy.assign = null;
@@ -886,14 +890,24 @@
         ROLES.forEach(function (r) { down[r] = roleDown(r, pad); });
         if (joy.sync) {
           joy.sync = false;
+          joy.pend = {};
           ROLES.forEach(function (r) { joy.rprev[r] = down[r]; });
         } else {
+          var tnow = performance.now();
           ROLES.forEach(function (r) {
             if (ACT.indexOf(r) >= 0) {
-              if (down[r] && !joy.rprev[r]) onRolePress(r);
-              else if (!down[r] && joy.rprev[r]) onRoleRelease(r);
-            } else if (down[r] && !joy.rprev[r]) joyLastBtn = performance.now();
-            joy.rprev[r] = down[r];
+              /* Kurzes Flackern der Taste (Kontaktprellen) zählt nicht als Loslassen: erst nach 150 ms ohne Druck */
+              if (down[r]) {
+                if (joy.pend[r]) delete joy.pend[r];
+                else if (!joy.rprev[r]) { onRolePress(r); joy.rprev[r] = true; }
+              } else if (joy.rprev[r]) {
+                if (!joy.pend[r]) joy.pend[r] = tnow;
+                if (tnow - joy.pend[r] >= 150) { delete joy.pend[r]; joy.rprev[r] = false; onRoleRelease(r); }
+              }
+            } else {
+              if (down[r] && !joy.rprev[r]) joyLastBtn = tnow;
+              joy.rprev[r] = down[r];
+            }
           });
         }
 

@@ -378,6 +378,15 @@
     </fieldset>
 
     <fieldset>
+      <legend>Stick-Art</legend>
+      <p class="help">Einfach: Stick nach vorne springt zur nächsten Taste (am Zeilenende in die nächste Zeile), Stick nach hinten zurück. Links und rechts tun nichts.</p>
+      <div class="seg" data-setting="stickLine">
+        <button type="button" data-v="on">Vor und zurück</button>
+        <button type="button" data-v="off">Alle Richtungen</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Stick-Empfindlichkeit</legend>
       <p class="help">Wie weit der Stick bewegt werden muss, bis die Markierung springt.</p>
       <div class="seg" data-setting="stick">
@@ -427,7 +436,7 @@
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
                 joy: 'on', stick: 0.6, jrepeat: 450, bSel: 0, bErase: 1, bSpk: -1,
-                xSel: '', xErase: '', xSpk: '', stickMove: 'on',
+                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on',
                 bUp: -1, bDn: -1, bLt: -1, bRt: -1, xUp: '', xDn: '', xLt: '', xRt: '' };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -705,6 +714,14 @@
   function move(dir) {
     if (!joy.focus || !joy.focus.isConnected) setFocus(defaultFocus());
     if (!joy.focus) return;
+    if (dir === 'next' || dir === 'prev') {
+      /* der Reihe nach: Zahlen, Buchstaben, dann die untere Reihe; "Alles löschen" wird übersprungen */
+      var seq = allKeys().filter(function (k) { return k.dataset.act !== 'clear'; });
+      var at = seq.indexOf(joy.focus);
+      if (at < 0) { setFocus(seq[0]); return; }
+      setFocus(seq[(at + (dir === 'next' ? 1 : seq.length - 1)) % seq.length]);
+      return;
+    }
     var c = center(joy.focus), best = null, score = Infinity;
     allKeys().forEach(function (k) {
       if (k === joy.focus) return;
@@ -919,7 +936,11 @@
         var x = pad.axes[0] || 0, y = pad.axes[1] || 0;
         var th = joy.dir ? state.stick * 0.6 : state.stick;
         var d = null;
-        if (state.stickMove === 'on' && (Math.abs(x) >= th || Math.abs(y) >= th)) {
+        if (state.stickMove === 'on' && state.stickLine === 'on') {
+          /* einfach: nur vor (Stick nach oben) und zurück (Stick nach unten), Seitwärts zählt nicht */
+          if (y <= -th) d = 'next';
+          else if (y >= th) d = 'prev';
+        } else if (state.stickMove === 'on' && (Math.abs(x) >= th || Math.abs(y) >= th)) {
           d = Math.abs(x) >= Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up');
         } else if (pad.mapping === 'standard') {
           if (cur[12] && !used(12)) d = 'up';

@@ -797,23 +797,26 @@
     joy.until = performance.now() + 8000;
     assignNote.textContent = 'Drücke jetzt die Taste für „' + roleName[role] + '“ am Joystick (8 Sekunden).';
   }
-  function finishAssign(role) {
+  function finishAssign(role, extra) {
     save();
     joy.assign = null;
     joy.sync = true;
-    assignNote.textContent = '„' + roleName[role] + '“ liegt jetzt auf ' + inputLabel(role) + '.';
+    assignNote.textContent = '„' + roleName[role] + '“ liegt jetzt auf ' + inputLabel(role) + '.' + (extra || '');
     refreshJoyUi();
   }
   function assignButton(i) {
     var role = joy.assign;
     var other = ROLES.filter(function (r) { return r !== role && !state[axisKey[r]] && state[roleKey[r]] === i; })[0];
+    var swapped = '';
     if (other) {
-      assignNote.textContent = 'Taste ' + i + ' ist schon für „' + roleName[other] + '“ belegt. Wähle eine andere.';
-      return;
+      /* Taste ist schon vergeben: die beiden tauschen ihre Tasten */
+      state[roleKey[other]] = state[roleKey[role]];
+      state[axisKey[other]] = state[axisKey[role]];
+      swapped = ' „' + roleName[other] + '“ liegt jetzt auf ' + inputLabel(other) + '.';
     }
     state[roleKey[role]] = i;
     state[axisKey[role]] = '';
-    finishAssign(role);
+    finishAssign(role, swapped);
   }
   function assignAxis(k, dir, rest) {
     var role = joy.assign;
@@ -823,13 +826,15 @@
       var p = s.split(':');
       return Number(p[0]) === k && Number(p[1]) === dir;
     })[0];
+    var swapped = '';
     if (other) {
-      assignNote.textContent = 'Achse ' + k + ' ist schon für „' + roleName[other] + '“ belegt. Wähle eine andere.';
-      return;
+      state[roleKey[other]] = state[roleKey[role]];
+      state[axisKey[other]] = state[axisKey[role]];
+      swapped = ' „' + roleName[other] + '“ liegt jetzt auf ' + inputLabel(other) + '.';
     }
     state[axisKey[role]] = k + ':' + dir + ':' + rest;
     state[roleKey[role]] = -1;
-    finishAssign(role);
+    finishAssign(role, swapped);
   }
 
   function joyFrame() {

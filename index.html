@@ -221,6 +221,31 @@
   .key.focus { outline: 7px solid var(--focus); outline-offset: 2px; z-index: 2; }
   .joy { text-align: center; font-size: 0.95rem; font-weight: 700; color: var(--speak); }
 
+  /* Kurztasten-Seite */
+  .app[data-view="keys"] .pv { display: none; }
+  .app[data-view="phrases"] .kv { display: none; }
+  .viewkey { flex: 1; font-size: clamp(1rem, 2.8vmin, 1.8rem); padding: 4px; text-align: center; line-height: 1.15; }
+  .ptop { flex: 0 0 clamp(88px, 15vh, 140px); display: flex; gap: 12px; min-height: 0; }
+  .ptop .viewkey { flex: 0 0 clamp(140px, 20vw, 240px); }
+  .ptop .gear { flex: 0 0 clamp(120px, 17vw, 210px); }
+  .said { flex: 1; min-width: 0; display: flex; align-items: center; background: var(--paper); border: 3px solid var(--paper-edge); border-radius: 16px; padding: 6px 18px; overflow: hidden; }
+  .said-text { font-weight: 700; font-size: clamp(1.3rem, 4.6vmin, 3rem); line-height: 1.15; overflow-wrap: anywhere; max-height: 100%; overflow-y: auto; }
+  .said-text.hint { font-weight: 400; color: var(--muted); font-size: clamp(1rem, 2.6vmin, 1.6rem); }
+  .cats { flex: 0 0 auto; display: grid; grid-template-columns: repeat(var(--ncat, 5), minmax(0, 1fr)); gap: 10px; }
+  .key.cat { min-height: clamp(60px, 10vh, 100px); font-size: clamp(0.95rem, 2.3vmin, 1.6rem); padding: 4px 8px; text-align: center; line-height: 1.1; }
+  .key.cat.on:not(.ready) { background: var(--fill); border-color: var(--ready); box-shadow: 0 5px 0 var(--ready); }
+  .phrases {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
+    grid-auto-rows: minmax(84px, 1fr);
+    gap: 10px;
+    overflow-y: auto;
+    padding-bottom: 6px;
+  }
+  .key.say { font-size: clamp(1.1rem, 3vmin, 2.2rem); padding: 8px 12px; text-align: center; line-height: 1.15; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; }
+
   @keyframes fillup { to { transform: scaleY(1); } }
   @keyframes flash { from { background: var(--ready); color: var(--ready-fg); } }
   @keyframes blink { 50% { opacity: 0; } }
@@ -279,27 +304,30 @@
     .board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .actions { flex-basis: 26%; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: 1fr 1fr; }
     .space, .del, .speak, .actions [data-ch="."] { grid-column: span 2; }
+    .cats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .ptop .viewkey, .ptop .gear { flex-basis: 104px; }
   }
 </style>
 
 </head>
 <body>
-<main class="app">
-  <section class="top">
+<main class="app" id="app" data-view="keys">
+  <section class="top kv">
     <div class="paper">
       <div class="text" id="text" role="textbox" aria-readonly="true" aria-label="Geschriebener Text"></div>
       <div class="status" id="status" aria-live="polite"></div>
     </div>
     <div class="side">
       <button type="button" class="key clear" data-act="clear" data-min="1200"><span>Alles löschen</span><small>lange halten</small></button>
+      <button type="button" class="key viewkey" data-act="view"><span>Kurztasten</span></button>
       <button type="button" class="gear" id="gear">Einstellungen</button>
       <div class="joy" id="joy" aria-live="polite" hidden></div>
     </div>
   </section>
 
-  <section class="board" id="board" aria-label="Buchstaben"></section>
+  <section class="board kv" id="board" aria-label="Buchstaben"></section>
 
-  <section class="actions" aria-label="Aktionen">
+  <section class="actions kv" aria-label="Aktionen">
     <button type="button" class="key act speak" data-act="speak">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9H3z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.8 5.8a9 9 0 0 1 0 12.4"/></svg><span>Vorlesen</span>
     </button>
@@ -311,6 +339,14 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5H9l-6 7 6 7h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M13 9.5l5 5M18 9.5l-5 5"/></svg><span>Löschen</span>
     </button>
   </section>
+
+  <section class="ptop pv" aria-label="Kurztasten">
+    <button type="button" class="key viewkey" data-act="view"><span>Tastatur</span></button>
+    <div class="said" aria-live="polite"><div class="said-text hint" id="said">Kurztaste halten, bis sie blau wird. Dann loslassen.</div></div>
+    <button type="button" class="gear">Einstellungen</button>
+  </section>
+  <section class="cats pv" id="cats" aria-label="Kategorien"></section>
+  <section class="phrases pv" id="phrases" aria-label="Kurztasten"></section>
 </main>
 
 <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
@@ -434,13 +470,31 @@
   'use strict';
 
   var STORE = 'grosse-tastatur-v1';
+  /* Kurztasten: hier lassen sich Kategorien und Sätze ändern.
+     Ein Eintrag ist ein Text (wird so gezeigt und gesprochen) oder [Anzeige, gesprochener Text]. */
+  var PHRASES = [
+    { name: 'Schnelle Worte', items: ['Ja', 'Nein', 'Hilf mir!', 'Stopp!', 'Danke!', 'Nadja', 'Hallo!', 'Tschüß', 'Nick', 'Julia', 'Flo', 'Max'] },
+    { name: 'Ich möchte …', items: ['Bett rauf', 'Bett runter', 'Fernsehen', 'Musik hören', 'Radio', 'Etwas vorgelesen bekommen', 'Schlafen', 'Meine Ruhe', 'Licht an', 'Licht aus'] },
+    { name: 'Gefühle', items: ['Gut', 'Schlecht', 'Zufrieden', 'Traurig', 'Müde', 'Zu warm', 'Zu kalt', 'Ich liebe dich.'] },
+    { name: 'Etwas stimmt nicht', items: [
+      'Mir geht es schlecht.', 'Ich brauche den Arzt.', 'Ich brauche meine Medizin.', 'Mir ist übel.',
+      ['Ich bin ok.', 'Ich bin okay.']] },
+    { name: 'Ich habe Schmerzen', items: [
+      ['Kopf', 'Ich habe Kopfschmerzen.'], ['Zähne', 'Ich habe Zahnschmerzen.'], ['Ohr', 'Ich habe Ohrenschmerzen.'],
+      ['Hals', 'Ich habe Halsschmerzen.'], ['Nacken', 'Ich habe Schmerzen im Nacken.'], ['Schulter', 'Ich habe Schmerzen an der Schulter.'],
+      ['Brust', 'Ich habe Schmerzen in der Brust.'], ['Bauch', 'Ich habe Bauchschmerzen.'], ['Rücken', 'Ich habe Rückenschmerzen.'],
+      ['Arm', 'Ich habe Schmerzen am Arm.'], ['Hand', 'Ich habe Schmerzen an der Hand.'], ['Hüfte', 'Ich habe Schmerzen an der Hüfte.'],
+      ['Bein', 'Ich habe Schmerzen am Bein.'], ['Knie', 'Ich habe Schmerzen am Knie.'], ['Fuß', 'Ich habe Schmerzen am Fuß.']] },
+    { name: 'Zuhause', items: ['Schlafzimmer Eltern', 'Bad oben', 'Julias Zimmer', 'Bad unten', 'Flur', 'Wohnzimmer', 'Esszimmer', 'Küche', 'Speisekammer', 'Keller', 'Waschküche'] }
+  ];
+
   var ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜß';
   var FREQ = 'ENISRATDHULCGMOBWFKZPVJYXQÄÖÜß';
   var DIGITS = '1234567890';
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
                 joy: 'on', stick: 0.6, jrepeat: 1000, bSel: 0, bErase: 1, bSpk: -1,
-                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on',
+                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on', view: 'keys', cat: 0,
                 bUp: -1, bDn: -1, bLt: -1, bRt: -1, xUp: '', xDn: '', xLt: '', xRt: '' };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -454,6 +508,10 @@
 
   var textEl = document.getElementById('text');
   var statusEl = document.getElementById('status');
+  var saidEl = document.getElementById('said');
+  var appEl = document.getElementById('app');
+  var catsEl = document.getElementById('cats');
+  var phrasesEl = document.getElementById('phrases');
   var board = document.getElementById('board');
   var sheet = document.getElementById('sheet');
   var gear = document.getElementById('gear');
@@ -472,8 +530,18 @@
 
   function setStatus(msg, ms) {
     statusEl.textContent = msg || '';
+    /* Auf der Kurztasten-Seite erscheint eine Meldung im Sprechfeld, bis wieder ein Satz gesprochen wird */
+    if (state.view === 'phrases') {
+      if (msg) { saidEl.textContent = msg; saidEl.className = 'said-text hint'; }
+      else showSaid();
+    }
     clearTimeout(statusTimer);
-    if (msg && ms) statusTimer = setTimeout(function () { statusEl.textContent = ''; }, ms);
+    if (msg && ms) statusTimer = setTimeout(function () { setStatus(''); }, ms);
+  }
+  var lastSaid = '';
+  function showSaid() {
+    if (lastSaid) { saidEl.textContent = lastSaid; saidEl.className = 'said-text'; }
+    else { saidEl.textContent = 'Kurztaste halten, bis sie blau wird. Dann loslassen.'; saidEl.className = 'said-text hint'; }
   }
 
   /* Textfeld */
@@ -531,14 +599,17 @@
   function speak() {
     var t = state.text.trim();
     if (!t) { setStatus('Es steht noch kein Text da.', 3000); return; }
+    speakText(t.toLowerCase());
+  }
+  function speakText(t) {
     if (!canSpeak) { setStatus('Dieses Gerät kann hier nicht vorlesen.', 6000); return; }
-    var u = new SpeechSynthesisUtterance(t.toLowerCase());
+    var u = new SpeechSynthesisUtterance(t);
     u.lang = 'de-DE';
     if (voice) u.voice = voice;
     u.rate = state.rate;
     var started = false;
-    u.onstart = function () { started = true; setStatus('Wird vorgelesen …'); };
-    u.onend = function () { setStatus(''); };
+    u.onstart = function () { started = true; if (state.view === 'keys') setStatus('Wird vorgelesen …'); };
+    u.onend = function () { if (state.view === 'keys') setStatus(''); };
     u.onerror = function () { setStatus('Vorlesen hat nicht geklappt. Bitte Lautstärke und Stummschalter prüfen.', 8000); };
     try {
       if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
@@ -552,6 +623,79 @@
     }
   }
 
+  /* Kurztasten-Seite */
+  function labelOf(it) { return typeof it === 'string' ? it : it[0]; }
+  function sayOf(it) { return typeof it === 'string' ? it : it[1]; }
+  function mkKey(cls, act, text) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'key ' + cls;
+    b.dataset.act = act;
+    var sp = document.createElement('span');
+    sp.textContent = text;
+    b.appendChild(sp);
+    return b;
+  }
+  function layoutPhrases() {
+    var n = phrasesEl.children.length;
+    if (!n || state.view !== 'phrases') return;
+    var W = phrasesEl.clientWidth, H = phrasesEl.clientHeight;
+    if (!W || !H) return;
+    var cols = Math.round(Math.sqrt(n * W / H));
+    cols = Math.max(1, Math.min(n, cols, Math.floor((W + 10) / 215)));
+    phrasesEl.style.setProperty('--cols', cols);
+  }
+  function fillPhrases() {
+    phrasesEl.textContent = '';
+    phrasesEl.scrollTop = 0;
+    var cat = PHRASES[state.cat] || PHRASES[0];
+    cat.items.forEach(function (it) {
+      var b = mkKey('say', 'say', labelOf(it));
+      b.dataset.say = sayOf(it);
+      phrasesEl.appendChild(b);
+    });
+    layoutPhrases();
+  }
+  function buildCats() {
+    catsEl.textContent = '';
+    catsEl.style.setProperty('--ncat', PHRASES.length);
+    PHRASES.forEach(function (c, i) {
+      var b = mkKey('cat' + (i === state.cat ? ' on' : ''), 'cat', c.name);
+      b.dataset.i = i;
+      catsEl.appendChild(b);
+    });
+  }
+  function setCat(i) {
+    if (!PHRASES[i]) return;
+    state.cat = i;
+    catsEl.querySelectorAll('.cat').forEach(function (b, j) { b.classList.toggle('on', j === i); });
+    fillPhrases();
+  }
+  function say(t) {
+    lastSaid = t;
+    showSaid();
+    speakText(t);
+  }
+  function applyView() {
+    if (state.view !== 'phrases') state.view = 'keys';
+    if (!PHRASES[state.cat]) state.cat = 0;
+    appEl.dataset.view = state.view;
+    if (state.view === 'phrases') {
+      if (!catsEl.children.length) buildCats();
+      if (!phrasesEl.children.length) fillPhrases(); else layoutPhrases();
+      showSaid();
+    }
+  }
+  function setView(v) {
+    try { if (canSpeak) speechSynthesis.cancel(); } catch (e) {}
+    state.view = v;
+    save();
+    applyView();
+    if (typeof setFocus === 'function') setFocus(defaultFocus());
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('resize', layoutPhrases);
+
   /* Tastenaktionen */
   var lastFire = -1e9;
   var joyLastBtn = -1e9;
@@ -561,6 +705,9 @@
     else if (act === 'del') state.text = Array.from(state.text).slice(0, -1).join('');
     else if (act === 'clear') state.text = '';
     else if (act === 'speak') speak();
+    else if (act === 'view') setView(state.view === 'keys' ? 'phrases' : 'keys');
+    else if (act === 'cat') setCat(Number(key.dataset.i));
+    else if (act === 'say') say(key.dataset.say);
     lastFire = performance.now();
     save();
     render();
@@ -656,7 +803,7 @@
     sheet.hidden = true;
     gear.focus();
   }
-  gear.addEventListener('click', openSheet);
+  document.querySelectorAll('.gear').forEach(function (g) { g.addEventListener('click', openSheet); });
   document.getElementById('done').addEventListener('click', closeSheet);
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && !sheet.hidden) closeSheet();
@@ -708,15 +855,21 @@
   function setFocus(k) {
     if (joy.focus && joy.focus !== k) joy.focus.classList.remove('focus');
     joy.focus = k;
-    if (k) k.classList.add('focus');
+    if (k) {
+      k.classList.add('focus');
+      try { k.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    }
   }
-  function defaultFocus() { return board.children[0] || null; }
+  function defaultFocus() {
+    if (state.view === 'phrases') return phrasesEl.querySelector('.key') || catsEl.querySelector('.key');
+    return board.children[0] || null;
+  }
   function center(el) {
     var r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
   function move(dir) {
-    if (!joy.focus || !joy.focus.isConnected) setFocus(defaultFocus());
+    if (!joy.focus || !joy.focus.isConnected || joy.focus.offsetParent === null) setFocus(defaultFocus());
     if (!joy.focus) return;
     if (dir === 'next' || dir === 'prev') {
       /* der Reihe nach: Zahlen, Buchstaben, dann die untere Reihe; "Alles löschen" wird übersprungen */
@@ -766,7 +919,7 @@
     if (role === 'sel') key = joy.focus;
     else if (role === 'del') key = document.querySelector('[data-act="del"]');
     else key = document.querySelector('[data-act="speak"]');
-    if (key) jStart(key, role);
+    if (key && key.offsetParent !== null) jStart(key, role);
   }
   function onRoleRelease(role) {
     joyLastBtn = performance.now();
@@ -969,7 +1122,7 @@
     }
 
     if (joyActive()) {
-      if (!joy.focus || !joy.focus.isConnected) setFocus(defaultFocus());
+      if (!joy.focus || !joy.focus.isConnected || joy.focus.offsetParent === null) setFocus(defaultFocus());
       else joy.focus.classList.add('focus');
     } else if (joy.focus) {
       joy.focus.classList.remove('focus');
@@ -979,6 +1132,7 @@
 
   buildBoard();
   render();
+  applyView();
   refreshJoyUi();
   requestAnimationFrame(joyFrame);
 })();

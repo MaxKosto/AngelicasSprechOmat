@@ -389,6 +389,15 @@
     </fieldset>
 
     <fieldset>
+      <legend>Vollbild</legend>
+      <p class="help">Blendet die Statusleiste oben und die Taskleiste unten aus. Nach jedem Öffnen der App einmal einschalten. Zum Beenden vom Bildschirmrand nach innen wischen, bis die Leisten wieder erscheinen.</p>
+      <div class="seg">
+        <button type="button" id="fsOn">Vollbild einschalten</button>
+      </div>
+      <p class="help" id="fsNote"></p>
+    </fieldset>
+
+    <fieldset>
       <legend>Freier Streifen oben</legend>
       <p class="help">Rückt alles nach unten, damit man mit der Hand nicht so hoch muss. Oben bleibt Platz frei.</p>
       <div class="seg" data-setting="gapTop">
@@ -821,6 +830,17 @@
     if (name === 'order') buildBoard();
     if (name === 'gapTop' || name === 'gapBottom') { applyGaps(); layoutPhrases(); }
     render();
+  });
+  /* Vollbild: nur nach einem Antippen erlaubt, daher ein Knopf in den Einstellungen */
+  document.getElementById('fsOn').addEventListener('click', function () {
+    var el = document.documentElement, note = document.getElementById('fsNote');
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) { note.textContent = 'Dieses Gerät erlaubt hier kein Vollbild.'; return; }
+    try {
+      var r = req.call(el, { navigationUI: 'hide' });
+      if (r && r.then) r.then(function () { note.textContent = ''; closeSheet(); }, function () { note.textContent = 'Vollbild wurde abgelehnt.'; });
+      else closeSheet();
+    } catch (e) { note.textContent = 'Vollbild ging nicht.'; }
   });
   function applyGaps() {
     var st = document.documentElement.style;

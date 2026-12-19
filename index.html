@@ -639,23 +639,38 @@
     if (!t) { setStatus('Es steht noch kein Text da.', 3000); return; }
     speakText(t.toLowerCase());
   }
-  function speakText(t) {
+  function speakText(t, chain) {
     if (!canSpeak) { setStatus('Dieses Gerät kann hier nicht vorlesen.', 6000); return; }
+    var first = !chain;
+    chain = chain || { started: false };
     var u = new SpeechSynthesisUtterance(t);
     u.lang = 'de-DE';
     if (voice) u.voice = voice;
     u.rate = state.rate;
-    var started = false;
-    u.onstart = function () { started = true; if (state.view === 'keys') setStatus('Wird vorgelesen …'); };
+    u.onstart = function () { chain.started = true; if (state.view === 'keys') setStatus('Wird vorgelesen …'); };
     u.onend = function () { if (state.view === 'keys') setStatus(''); };
-    u.onerror = function () { setStatus('Vorlesen hat nicht geklappt. Bitte Lautstärke und Stummschalter prüfen.', 8000); };
+    u.onerror = function (e) {
+      if (e && (e.error === 'canceled' || e.error === 'interrupted')) return;
+      setStatus('Vorlesen hat nicht geklappt. Bitte Lautstärke und Stummschalter prüfen.', 8000);
+    };
     try {
       if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
       speechSynthesis.resume();
       speechSynthesis.speak(u);
-      setTimeout(function () {
-        if (!started) setStatus('Kein Ton gestartet. Bitte Lautstärke prüfen und ob Kopfhörer verbunden sind.', 9000);
-      }, 2500);
+      if (first) {
+        /* Manche Geräte verschlucken die erste Ansage: dann einmal von vorn versuchen */
+        setTimeout(function () {
+          if (chain.started) return;
+          try {
+            if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+            speechSynthesis.resume();
+          } catch (e) {}
+          setTimeout(function () { speakText(t, chain); }, 200);
+        }, 1500);
+        setTimeout(function () {
+          if (!chain.started) setStatus('Kein Ton gestartet. Bitte Lautstärke prüfen und ob Kopfhörer verbunden sind.', 9000);
+        }, 4000);
+      }
     } catch (err) {
       setStatus('Vorlesen hat nicht geklappt. Bitte Lautstärke und Stummschalter prüfen.', 8000);
     }
@@ -725,7 +740,7 @@
     }
   }
   function setView(v) {
-    try { if (canSpeak) speechSynthesis.cancel(); } catch (e) {}
+    try { if (canSpeak && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel(); } catch (e) {}
     state.view = v;
     save();
     applyView();

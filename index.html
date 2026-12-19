@@ -93,13 +93,13 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding-bottom: 6px;
+    padding-bottom: calc(6px + var(--bottom, 0px));
     box-sizing: border-box;
     min-width: 0;
   }
 
   /* Oberer Bereich: Text und Seitenleiste */
-  .top { flex: 0 0 26%; display: flex; gap: 12px; min-height: 0; }
+  .top { flex: 0 0 28%; display: flex; gap: 12px; min-height: 0; }
   .paper {
     flex: 1;
     min-width: 0;
@@ -142,9 +142,10 @@
   }
   .status { min-height: 1.3em; font-size: 1rem; color: var(--muted); }
 
-  .side { flex: 0 0 clamp(120px, 17vw, 210px); display: flex; flex-direction: column; gap: 12px; }
+  .side { flex: 0 0 clamp(120px, 17vw, 210px); display: flex; flex-direction: column; gap: 8px; }
+  .side .key { min-height: 0; }
   .gear {
-    min-height: 48px;
+    min-height: 40px;
     font-size: 1rem;
     font-weight: 700;
     color: var(--muted);
@@ -214,7 +215,7 @@
   .act { font-size: clamp(1.1rem, 3.6vmin, 2.4rem); }
   .speak { --edge: var(--speak); --ic: var(--speak); }
   .del { --edge: var(--del); --ic: var(--del); }
-  .clear { flex: 1; flex-direction: column; font-size: clamp(1rem, 3vmin, 1.8rem); line-height: 1.15; text-align: center; padding: 4px; }
+  .clear { flex: 1; flex-direction: column; font-size: clamp(0.9rem, 2.4vmin, 1.5rem); line-height: 1.15; text-align: center; padding: 4px; }
   .clear small { font-size: 0.62em; font-weight: 400; color: inherit; opacity: 0.8; }
 
   /* Joystick: die Markierung zeigt, welche Taste gerade gewählt ist */
@@ -224,7 +225,7 @@
   /* Kurztasten-Seite */
   .app[data-view="keys"] .pv { display: none; }
   .app[data-view="phrases"] .kv { display: none; }
-  .viewkey { flex: 1; font-size: clamp(1rem, 2.8vmin, 1.8rem); padding: 4px; text-align: center; line-height: 1.15; }
+  .viewkey { flex: 1; font-size: clamp(0.9rem, 2.4vmin, 1.5rem); padding: 4px; text-align: center; line-height: 1.15; }
   .ptop { flex: 0 0 clamp(88px, 15vh, 140px); display: flex; gap: 12px; min-height: 0; }
   .ptop .viewkey { flex: 0 0 clamp(140px, 20vw, 240px); }
   .ptop .gear { flex: 0 0 clamp(120px, 17vw, 210px); }
@@ -387,6 +388,17 @@
     </fieldset>
 
     <fieldset>
+      <legend>Freier Streifen unten</legend>
+      <p class="help">Lässt unten Platz, damit die Taskleiste des Tablets keine Taste verdeckt. Dort erscheint dann nichts, was versehentlich ausgelöst wird.</p>
+      <div class="seg" data-setting="bottom">
+        <button type="button" data-v="0">Keiner</button>
+        <button type="button" data-v="80">Klein</button>
+        <button type="button" data-v="140">Mittel</button>
+        <button type="button" data-v="200">Groß</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Sprechtempo</legend>
       <div class="seg" data-setting="rate">
         <button type="button" data-v="0.75">Langsam</button>
@@ -497,7 +509,7 @@
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
                 joy: 'on', stick: 0.6, jrepeat: 1000, bSel: 0, bErase: 1, bSpk: -1,
-                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on', view: 'keys', cat: 0,
+                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on', bottom: 80, view: 'keys', cat: 0,
                 bUp: -1, bDn: -1, bLt: -1, bRt: -1, xUp: '', xDn: '', xLt: '', xRt: '' };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -793,8 +805,12 @@
     save();
     syncSettings();
     if (name === 'order') buildBoard();
+    if (name === 'bottom') { applyBottom(); layoutPhrases(); }
     render();
   });
+  function applyBottom() {
+    document.documentElement.style.setProperty('--bottom', (Number(state.bottom) || 0) + 'px');
+  }
   function openSheet() {
     syncSettings();
     refreshJoyUi();
@@ -1135,6 +1151,7 @@
 
   buildBoard();
   render();
+  applyBottom();
   applyView();
   refreshJoyUi();
   requestAnimationFrame(joyFrame);

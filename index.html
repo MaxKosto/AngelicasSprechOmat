@@ -93,7 +93,8 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding-bottom: calc(6px + var(--bottom, 0px));
+    padding-top: var(--gap-top, 0px);
+    padding-bottom: calc(6px + var(--gap-bottom, 0px));
     box-sizing: border-box;
     min-width: 0;
   }
@@ -388,13 +389,26 @@
     </fieldset>
 
     <fieldset>
+      <legend>Freier Streifen oben</legend>
+      <p class="help">Rückt alles nach unten, damit man mit der Hand nicht so hoch muss. Oben bleibt Platz frei.</p>
+      <div class="seg" data-setting="gapTop">
+        <button type="button" data-v="0">Keiner</button>
+        <button type="button" data-v="40">Klein</button>
+        <button type="button" data-v="80">Mittel</button>
+        <button type="button" data-v="140">Groß</button>
+        <button type="button" data-v="200">Sehr groß</button>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Freier Streifen unten</legend>
       <p class="help">Lässt unten Platz, damit die Taskleiste des Tablets keine Taste verdeckt. Dort erscheint dann nichts, was versehentlich ausgelöst wird.</p>
-      <div class="seg" data-setting="bottom">
+      <div class="seg" data-setting="gapBottom">
         <button type="button" data-v="0">Keiner</button>
-        <button type="button" data-v="80">Klein</button>
-        <button type="button" data-v="140">Mittel</button>
-        <button type="button" data-v="200">Groß</button>
+        <button type="button" data-v="40">Klein</button>
+        <button type="button" data-v="80">Mittel</button>
+        <button type="button" data-v="140">Groß</button>
+        <button type="button" data-v="200">Sehr groß</button>
       </div>
     </fieldset>
 
@@ -509,7 +523,7 @@
 
   var state = { hold: 0.3, ignore: 0.5, order: 'abc', rate: 1, text: '',
                 joy: 'on', stick: 0.6, jrepeat: 1000, bSel: 0, bErase: 1, bSpk: -1,
-                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on', bottom: 80, view: 'keys', cat: 0,
+                xSel: '', xErase: '', xSpk: '', stickMove: 'on', stickLine: 'on', gapTop: 40, gapBottom: 40, view: 'keys', cat: 0,
                 bUp: -1, bDn: -1, bLt: -1, bRt: -1, xUp: '', xDn: '', xLt: '', xRt: '' };
   try {
     var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -805,11 +819,13 @@
     save();
     syncSettings();
     if (name === 'order') buildBoard();
-    if (name === 'bottom') { applyBottom(); layoutPhrases(); }
+    if (name === 'gapTop' || name === 'gapBottom') { applyGaps(); layoutPhrases(); }
     render();
   });
-  function applyBottom() {
-    document.documentElement.style.setProperty('--bottom', (Number(state.bottom) || 0) + 'px');
+  function applyGaps() {
+    var st = document.documentElement.style;
+    st.setProperty('--gap-top', (Number(state.gapTop) || 0) + 'px');
+    st.setProperty('--gap-bottom', (Number(state.gapBottom) || 0) + 'px');
   }
   function openSheet() {
     syncSettings();
@@ -1151,7 +1167,7 @@
 
   buildBoard();
   render();
-  applyBottom();
+  applyGaps();
   applyView();
   refreshJoyUi();
   requestAnimationFrame(joyFrame);
